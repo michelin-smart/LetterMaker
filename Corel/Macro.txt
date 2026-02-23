@@ -1,0 +1,139 @@
+﻿Option Explicit
+Dim JSONLine As String
+Const QQ = """"
+'ActiveDocument.Unit = cdrMillimeter
+Private Sub Export()
+copytoclipboard JSONLine
+End Sub
+Private Function fd(indbl As Double) As String
+fd = Replace(CStr(Round(indbl, 3)), ",", ".")
+End Function
+
+Private Function JSONSect(ByVal X As Double, ByVal Y As Double, ByVal stype As String) As String
+' {"type": "move", "x": 0, "y": 0},
+               ' {"type": "line", "x": 100, "y": 0},
+              ' {"type": "curve", "x": 250, "y": 150,
+               '  "control1": {"x": 200, "y": 100},
+               '  "control2": {"x": 225, "y": 100}},
+Dim str As String
+'str = "[" & fd(x) & "," & fd(y) & "]"
+
+JSONSect = "{" & QQ & "type" & QQ & ":" & QQ & stype & QQ & "," & """x""" & ":" & fd(X) & "," & """y""" & ":" _
+& fd(Y) & "}"
+End Function
+
+Function JSONCurve(ByVal X As Double, ByVal Y As Double, ByVal c1X As Double, ByVal c1Y As Double, _
+                    ByVal c2X As Double, ByVal c2Y As Double) As String
+Dim result As String
+result = result & "{""type"":""curve"", "
+                result = result & """x"":" & fd(X) & ", "
+                result = result & """y"":" & fd(Y) & ", "
+                result = result & """control1"": {"
+                result = result & """x"":" & fd(c1X) & ", "
+                result = result & """y"":" & fd(c1Y) & "}, "
+                result = result & """control2"": {"
+                result = result & """x"":" & fd(c2X) & ", "
+                result = result & """y"":" & fd(c2Y) & "}}"
+                JSONCurve = result
+End Function
+
+
+
+
+Sub SaveJSONFile(json As String)
+    Dim fd As FileDialog
+    Set fd = Application.FileDialog(msoFileDialogSaveAs)
+    
+    fd.InitialFileName = "export.json"
+    fd.Filter = "JSON files (*.json)|*.json"
+    
+    If fd.Show = -1 Then
+        Dim fso As Object
+        Set fso = CreateObject("Scripting.FileSystemObject")
+        Dim ts As Object
+        Set ts = fso.CreateTextFile(fd.SelectedItems(1), True)
+        
+        ts.Write json
+        ts.Close
+        
+        MsgBox "Ýêñïîðò óñïåøíî ñîõðàíåí!", vbInformation
+    End If
+End Sub
+Public Sub EXport2()
+Dim sr As ShapeRange
+Dim shp As shape
+Dim sp As SubPath
+Dim seg As Segment
+Dim cp1X, cp1Y, cp2X, cp2Y, X, Y As Double
+Dim MaxSeg As Integer
+
+ActiveDocument.Unit = cdrMillimeter
+Dim index_ As Integer
+
+Dim result As String
+    
+ result = "{""shapes"": [" & vbCrLf
+    
+Set sr = ActiveDocument.SelectionRange
+        For Each shp In sr
+        result = result & "{""id"": """ & index_ & ""","
+        result = result & """segments"": [" & vbCrLf
+        'Debug.Print "index:  "; index_
+                For Each sp In shp.Curve.SubPaths
+                   
+                   
+                   'Debug.Print result
+                   For Each seg In sp.Segments
+                   MaxSeg = seg.Index
+                   Next
+                        For Each seg In sp.Segments
+                        If seg.Index = 1 Then
+                            X = seg.StartNode.PositionX
+                            Y = seg.StartNode.PositionY
+                            result = result & JSONSect(X, Y, "move")
+                            result = result & "," & vbCrLf
+                            'Debug.Print result
+                         End If
+                            'Debug.Print seg.Index
+                            
+                            Select Case seg.Type
+                                Case cdrCurveSegment:
+                                    X = seg.EndNode.PositionX
+                                    Y = seg.EndNode.PositionY
+                                    cp1X = seg.StartingControlPointX
+                                    cp1Y = seg.StartingControlPointY
+                                    cp2X = seg.EndingControlPointX
+                                    cp2Y = seg.EndingControlPointY
+                                    result = result & JSONCurve(X, Y, cp1X, cp1Y, cp2X, cp2Y)
+                                 
+                                
+                                Case cdrLineSegment:
+                                
+                                    X = seg.EndNode.PositionX
+                                    Y = seg.EndNode.PositionY
+                                    result = result & JSONSect(X, Y, "line")
+                                   
+                                   
+                            End Select
+                            If seg.Index < MaxSeg Then result = result & "," & vbCrLf
+                            
+                        Next
+                       result = result & "]}" & vbCrLf
+                Next
+                'result = result & "}" & vbCrLf
+                'Debug.Print sr.Count
+                If index_ < sr.Count - 1 Then result = result & "," & vbCrLf
+                index_ = index_ + 1
+        Next shp
+        result = result & "]}"
+Debug.Print result
+ Dim dataObj As New DataObject
+    Dim textToCopy As String
+    
+    textToCopy = result
+    
+    dataObj.SetText textToCopy
+    dataObj.PutInClipboard
+'copytoclipboard result
+'Debug.Print "Shapes:" & sr.Shapes.Count
+End Sub
